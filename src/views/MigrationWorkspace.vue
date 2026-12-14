@@ -800,7 +800,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useOrgStore } from '@/stores/orgStore';
 import { useMappingStore } from '@/stores/mappingStore';
@@ -867,6 +867,16 @@ const showSettingsDialog = ref(false);
 const showExpansionDialog = ref(false);
 const fieldWarnings = ref([]);
 const objectWarnings = ref([]);
+let objectWarningRequest = 0;
+
+watch(
+    [() => selectedSourceObject.value?.id, () => selectedTargetObject.value?.id],
+    () => {
+        objectWarningRequest++;
+        objectWarnings.value = [];
+    },
+    { flush: 'sync' },
+);
 
 // Table filtering and pagination
 const filters = ref({
@@ -1186,7 +1196,6 @@ function clearTargetField() {
 async function loadObjectMappingIfBothSelected() {
     if (!selectedSourceObject.value || !selectedTargetObject.value) {
         currentObjectMapping.value = null;
-        objectWarnings.value = [];
         return;
     }
 
@@ -1213,14 +1222,15 @@ async function loadObjectMappingIfBothSelected() {
 
 // Refresh the object-level advisory warnings (e.g. unmapped required fields).
 async function refreshObjectWarnings() {
-    if (!selectedSourceObject.value || !selectedTargetObject.value) {
-        objectWarnings.value = [];
-        return;
+    const sourceObjectId = selectedSourceObject.value?.id;
+    const targetObjectId = selectedTargetObject.value?.id;
+    if (!sourceObjectId || !targetObjectId) return;
+
+    const request = ++objectWarningRequest;
+    const warnings = await mappingStore.validateObjectMapping(sourceObjectId, targetObjectId);
+    if (request === objectWarningRequest && warnings !== null) {
+        objectWarnings.value = warnings;
     }
-    objectWarnings.value = await mappingStore.validateObjectMapping(
-        selectedSourceObject.value.id,
-        selectedTargetObject.value.id
-    );
 }
 
 // Open the per-pair migration settings dialog.
@@ -1330,6 +1340,7 @@ async function onImportFileSelected(event) {
         showImportResultDialog.value = true;
         if (result.created > 0) {
             await loadAllFieldMappings();
+            await refreshObjectWarnings();
         }
     } catch (err) {
         toast.add({ severity: 'error', summary: 'Import failed', detail: err.response?.data?.message || err.message || 'Failed to import mappings', life: 5000 });

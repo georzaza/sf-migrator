@@ -252,7 +252,7 @@ export const useMappingStore = defineStore('mapping', () => {
 
     /**
      * Validate an object pair and return advisory warnings (e.g. required
-     * target fields that are not yet mapped). Returns [] on failure.
+     * target fields that are not yet mapped). Returns null on failure.
      */
     async function validateObjectMapping(sourceObjectId, targetObjectId) {
         try {
@@ -263,10 +263,11 @@ export const useMappingStore = defineStore('mapping', () => {
                     targetObjectId,
                 },
             });
-            return response.data.data?.warnings || [];
+            const warnings = response.data?.data?.warnings;
+            return Array.isArray(warnings) ? warnings : null;
         } catch (err) {
             console.error('Error validating object mapping:', err);
-            return [];
+            return null;
         }
     }
 
